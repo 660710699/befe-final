@@ -134,3 +134,25 @@ func dbHasActiveBooking(userID int) (bool, error) {
 	}
 	return exists, nil
 }
+
+// เช็คว่าชื่อคนๆ นี้ มีการจองค้างอยู่ไหม (ไม่ว่าเป็น guest1 หรือ guest2)
+func dbIsNameAlreadyBooked(name string) (bool, error) {
+    // ถ้าชื่อว่างเปล่า ไม่ต้องเช็ค (ผ่านเลย)
+    if name == "" {
+        return false, nil
+    }
+
+    var exists bool
+    // เช็คทั้งช่อง guest1_name และ guest2_name
+    query := `SELECT EXISTS(
+        SELECT 1 FROM bookings 
+        WHERE (guest1_name = $1 OR guest2_name = $1)
+        AND status IN ('pending', 'approved')
+    )`
+    
+    err := db.QueryRow(query, name).Scan(&exists)
+    if err != nil {
+        return false, err
+    }
+    return exists, nil
+}
