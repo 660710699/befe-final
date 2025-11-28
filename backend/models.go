@@ -15,16 +15,28 @@ type User struct {
 }
 
 type Booking struct {
-	ID         int       `json:"id"`
-	UserID     int       `json:"userId"`
-	Name       string    `json:"name"`
-	Building   string    `json:"building"`   // A / B
-	People     int       `json:"people"`     // จำนวนคน
-	MoveInDate string    `json:"moveInDate"` // yyyy-mm-dd
-	Status     string    `json:"status"`     // pending / approved / rejected
-	Phone      string    `json:"phone"`
-	Email      string    `json:"email"`
-	CreatedAt  time.Time `json:"createdAt"`
+    ID          int       `json:"id"`
+    UserID      int       `json:"userId"`
+    Building    string    `json:"building"`
+    People      int       `json:"people"`
+    MoveInDate  string    `json:"moveInDate"`
+    Status      string    `json:"status"`
+    CreatedAt   time.Time `json:"createdAt"`
+    
+    // ข้อมูล Guest 1 (เพิ่มใหม่)
+    Guest1Name  string    `json:"guest1Name"`
+    Guest1Phone string    `json:"guest1Phone"`
+    Guest1Email string    `json:"guest1Email"`
+
+    // ข้อมูล Guest 2
+    Guest2Name  string    `json:"guest2Name"`
+    Guest2Phone string    `json:"guest2Phone"`
+    Guest2Email string    `json:"guest2Email"`
+    
+    // Fields เก่าสำหรับ return json (optional)
+    Name  string `json:"name,omitempty"`
+    Phone string `json:"phone,omitempty"`
+    Email string `json:"email,omitempty"`
 }
 
 var (

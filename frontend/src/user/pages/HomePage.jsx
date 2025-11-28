@@ -2,8 +2,17 @@ import React from "react";
 import InfoCard from "../components/InfoCard";
 import SectionCard from "../components/SectionCard";
 import "./../styles/HomePage.css";
+import { useNavigate } from "react-router-dom";
 
 function HomePage() {
+  const navigate = useNavigate(); // [2] เรียกใช้ Hook
+
+  // ฟังก์ชันสำหรับกดปุ่ม
+  const handleBookingClick = () => {
+    // ใส่ path ที่ต้องการไป เช่น '/booking', '/rooms', หรือ '/login'
+    navigate("/rooms"); 
+  };
+
   return (
     <main className="home-wrapper">
       <div className="home-hero-bg">
@@ -19,7 +28,7 @@ function HomePage() {
                 หอพักใจตั้งอยู่ใกล้มหาวิทยาลัย เดินทางสะดวก บรรยากาศเงียบสงบ
                 เหมาะสำหรับการพักผ่อนและการเรียนหนังสือ
               </p>
-              <button className="btn-primary home-hero-btn">
+              <button className="btn-primary home-hero-btn" onClick={handleBookingClick}>
                 จองห้องพักตอนนี้
               </button>
             </div>

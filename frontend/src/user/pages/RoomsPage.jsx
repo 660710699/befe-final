@@ -1,19 +1,21 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react"; // [1] เพิ่ม useEffect
 import { useNavigate } from "react-router-dom";
 import "../styles/RoomsPage.css";
 
-const dummyUser = {
-  fullName: "สมชาย ใจดี",
-  phone: "083-xxx-xxxx",
-  email: "somchai@gmail.com",
-};
-// TODO: เปลี่ยนเป็นข้อมูลจริงจากระบบสมัครสมาชิกได้ภายหลัง
+// ลบ dummyUser เดิมออก ไม่ใช้แล้ว
 
 function RoomsPage() {
   const navigate = useNavigate();
   const [building, setBuilding] = useState("A");
   const [moveInDate, setMoveInDate] = useState("");
   const [numPeople, setNumPeople] = useState(1);
+
+  // [2] สร้าง State สำหรับเก็บข้อมูล User ที่ดึงมาจาก Database
+  const [user, setUser] = useState({
+    fullName: "กำลังโหลด...",
+    phone: "",
+    email: "",
+  });
 
   const [guest2, setGuest2] = useState({
     fullName: "",
@@ -24,6 +26,28 @@ function RoomsPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [bookingDone, setBookingDone] = useState(false);
   const [bookingSummary, setBookingSummary] = useState(null);
+
+  // [3] เพิ่ม useEffect เพื่อดึงข้อมูลจาก Backend
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const res = await fetch("http://localhost:8080/api/profile", {
+          method: "GET",
+          credentials: "include", // สำคัญ! ส่ง Cookie ไปด้วย
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setUser(data); // อัปเดตข้อมูลจริงลง State
+        } else {
+          // กรณีไม่ได้ Login หรือ Session หมดอายุ
+          setUser({ fullName: "กรุณาเข้าสู่ระบบ", phone: "-", email: "-" });
+        }
+      } catch (err) {
+        console.error("Error fetching profile:", err);
+      }
+    };
+    fetchProfile();
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -44,39 +68,48 @@ function RoomsPage() {
       building,
       moveInDate,
       numPeople,
-      guest1: dummyUser,
+      guest1: user, // [4] ใช้ข้อมูลจริงจาก State user แทน dummyUser
       guest2: numPeople === 2 ? guest2 : null,
     };
     setBookingSummary(summary);
     setShowConfirm(true);
   };
 
-  const handleConfirmBooking = () => {
-    setShowConfirm(false);
-    setBookingDone(true);
-
-    // บันทึกประวัติการจองลง localStorage
-    if (bookingSummary) {
-      const record = {
+  const handleConfirmBooking = async () => { // เพิ่ม async
+    // เตรียมข้อมูลที่จะส่งให้ Backend
+    const payload = {
         building: bookingSummary.building,
+        people: bookingSummary.numPeople,
         moveInDate: bookingSummary.moveInDate,
-        numPeople: bookingSummary.numPeople,
-        createdAt: new Date().toISOString(), // เวลา/วันที่จอง
-      };
+        // ส่งข้อมูล Guest 2 (ถ้ามี)
+        guest2Name: bookingSummary.numPeople === 2 ? bookingSummary.guest2.fullName : "",
+        guest2Phone: bookingSummary.numPeople === 2 ? bookingSummary.guest2.phone : "",
+        guest2Email: bookingSummary.numPeople === 2 ? bookingSummary.guest2.email : ""
+    };
 
-      try {
-        const existing = JSON.parse(
-          localStorage.getItem("bookingHistory") || "[]"
-        );
-        existing.push(record);
-        localStorage.setItem("bookingHistory", JSON.stringify(existing));
-      } catch (err) {
-        console.error("Failed to save booking history", err);
-      }
+    try {
+        const res = await fetch("http://localhost:8080/api/bookings", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            credentials: "include", // สำคัญ! เพื่อบอกว่า User คนไหนจอง
+            body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+            // ถ้าบันทึกสำเร็จ
+            setShowConfirm(false);
+            setBookingDone(true);
+            // ลบ code localStorage เดิมออกได้เลย หรือจะเก็บไว้เป็น backup ก็ได้
+        } else {
+            alert("เกิดข้อผิดพลาดในการจอง กรุณาลองใหม่");
+        }
+    } catch (err) {
+        console.error("Error booking:", err);
+        alert("ไม่สามารถเชื่อมต่อ Server ได้");
     }
-
-    // TODO: ตรงนี้ถ้าคุณมี backend จริง ค่อยยิง API เพิ่มได้
-  };
+};
 
 
   const handleCancelConfirm = () => {
@@ -186,22 +219,22 @@ function RoomsPage() {
                 </select>
               </div>
 
-              {/* ข้อมูลผู้เข้าพักคนที่ 1 (auto จากระบบ) */}
+              {/* [5] ข้อมูลผู้เข้าพักคนที่ 1 (ใช้ตัวแปร user แทน dummyUser) */}
               <div className="rooms-card rooms-form-card">
                 <div className="rooms-label">ข้อมูลผู้เข้าพักคนที่ 1</div>
                 <input
                   className="rooms-input rooms-input-readonly"
-                  value={dummyUser.fullName}
+                  value={user.fullName} // ใช้ user.fullName
                   disabled
                 />
                 <input
                   className="rooms-input rooms-input-readonly"
-                  value={dummyUser.phone}
+                  value={user.phone} // ใช้ user.phone
                   disabled
                 />
                 <input
                   className="rooms-input rooms-input-readonly"
-                  value={dummyUser.email}
+                  value={user.email} // ใช้ user.email
                   disabled
                 />
               </div>

@@ -9,14 +9,9 @@ import (
 
 var db *sql.DB
 
-// แก้ค่า connStr ให้ตรงกับ PostgreSQL ของตัวเอง
-// - host: ส่วนใหญ่ localhost
-// - port: ปกติ 5432
-// - user: ปกติ postgres (ถ้าไม่เคยเปลี่ยน)
-// - password: รหัสผ่าน Postgres ของเรา
-// - dbname: ชื่อ database ที่สร้างไว้สำหรับโปรเจกต์นี้
 func initDB() {
-	connStr := "host=localhost port=5432 user=postgres password=yourpassword dbname=dorm_booking sslmode=disable"
+	// เช็ค Password ให้ตรงกับเครื่องคุณด้วยนะครับ
+	connStr := "host=localhost port=5432 user=postgres password=yourpassword dbname=dorm_booking sslmode=disable TimeZone=Asia/Bangkok"
 
 	var err error
 	db, err = sql.Open("postgres", connStr)
@@ -33,7 +28,6 @@ func initDB() {
 
 // ------------------ USERS DB FUNCTIONS ------------------
 
-// สร้าง user ใหม่ใน DB แล้วคืนค่า id กลับมาเก็บใน u.ID
 func dbCreateUser(u *User) error {
 	return db.QueryRow(
 		`INSERT INTO users (full_name, username, email, phone, password)
@@ -43,9 +37,6 @@ func dbCreateUser(u *User) error {
 	).Scan(&u.ID)
 }
 
-// หา user จาก username
-// ถ้าไม่เจอ -> (nil, nil)
-// ถ้า error db อื่น ๆ -> (nil, err)
 func dbFindUserByUsername(username string) (*User, error) {
 	row := db.QueryRow(
 		`SELECT id, full_name, username, email, phone, password
@@ -65,7 +56,6 @@ func dbFindUserByUsername(username string) (*User, error) {
 	return u, nil
 }
 
-// หา user จาก id
 func dbFindUserByID(id int) (*User, error) {
 	row := db.QueryRow(
 		`SELECT id, full_name, username, email, phone, password
@@ -83,4 +73,64 @@ func dbFindUserByID(id int) (*User, error) {
 		return nil, err
 	}
 	return u, nil
+}
+
+// ------------------ BOOKINGS DB FUNCTIONS (ส่วนที่เพิ่มใหม่) ------------------
+
+// ฟังก์ชันนี้จะบันทึกลง Table bookings จริงๆ (รวม guest2 ด้วย)
+func dbCreateBooking(b *Booking) error {
+    // เพิ่ม guest1_name, guest1_phone, guest1_email เข้าไปในคำสั่ง SQL
+    return db.QueryRow(
+        `INSERT INTO bookings 
+        (user_id, building, people, move_in_date, status, created_at, 
+         guest1_name, guest1_phone, guest1_email, 
+         guest2_name, guest2_phone, guest2_email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id`,
+        b.UserID, b.Building, b.People, b.MoveInDate, b.Status, b.CreatedAt,
+        b.Guest1Name, b.Guest1Phone, b.Guest1Email, // <--- เพิ่มบรรทัดนี้
+        b.Guest2Name, b.Guest2Phone, b.Guest2Email,
+    ).Scan(&b.ID)
+}
+
+func dbListBookingsByUserID(userID int) ([]Booking, error) {
+    rows, err := db.Query(
+        `SELECT id, user_id, building, people, move_in_date, status, created_at,
+                guest1_name, guest1_phone, guest1_email,
+                guest2_name, guest2_phone, guest2_email
+         FROM bookings
+         WHERE user_id = $1
+         ORDER BY created_at DESC`,
+        userID,
+    )
+    if err != nil {
+        return nil, err
+    }
+    defer rows.Close()
+
+    var list []Booking
+    for rows.Next() {
+        var b Booking
+        // Scan ให้ครบทุกตัว
+        if err := rows.Scan(&b.ID, &b.UserID, &b.Building, &b.People, &b.MoveInDate, &b.Status, &b.CreatedAt,
+            &b.Guest1Name, &b.Guest1Phone, &b.Guest1Email, // <--- เพิ่มตรงนี้
+            &b.Guest2Name, &b.Guest2Phone, &b.Guest2Email); err != nil {
+            return nil, err
+        }
+        list = append(list, b)
+    }
+    return list, nil
+}
+
+func dbHasActiveBooking(userID int) (bool, error) {
+	var exists bool
+	// SELECT EXISTS จะคืนค่า true ถ้าเจอข้อมูล, false ถ้าไม่เจอ
+	query := `SELECT EXISTS(SELECT 1 FROM bookings 
+              WHERE user_id = $1 AND status IN ('pending', 'approved'))`
+	
+	err := db.QueryRow(query, userID).Scan(&exists)
+	if err != nil {
+		return false, err
+	}
+	return exists, nil
 }

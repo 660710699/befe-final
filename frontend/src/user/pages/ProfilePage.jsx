@@ -1,16 +1,41 @@
 import React, { useEffect, useState } from "react";
 import "../styles/ProfilePage.css";
 
-const dummyUser = {
-    fullName: "สมชาย ใจดี",
-    phone: "082-xxx-xxxx",
-    email: "somchai@gmail.com",
-};
+// ลบ const dummyUser ออกไปแล้ว
 
 function ProfilePage() {
     const [bookingHistory, setBookingHistory] = useState([]);
+    
+    // 1. เพิ่ม State สำหรับเก็บข้อมูล User จาก Database
+    const [user, setUser] = useState({
+        fullName: "กำลังโหลด...",
+        phone: "-",
+        email: "-"
+    });
 
     useEffect(() => {
+        // --- ส่วนที่เพิ่มใหม่: ดึงข้อมูล User จาก Backend ---
+        const fetchProfile = async () => {
+            try {
+                const res = await fetch("http://localhost:8080/api/profile", {
+                    method: "GET",
+                    credentials: "include", // ส่ง Cookie session ไปยืนยันตัวตน
+                });
+                
+                if (res.ok) {
+                    const data = await res.json();
+                    setUser(data); // อัปเดตข้อมูลจริงลงหน้าเว็บ
+                } else {
+                    setUser({ fullName: "กรุณาเข้าสู่ระบบ", phone: "", email: "" });
+                }
+            } catch (err) {
+                console.error("Error fetching profile:", err);
+            }
+        };
+        fetchProfile();
+        // ------------------------------------------------
+
+        // --- ส่วนเดิม: ดึงประวัติการจองจาก LocalStorage (คงไว้ตามเดิม) ---
         try {
             const data = JSON.parse(localStorage.getItem("bookingHistory") || "[]");
             setBookingHistory(data);
@@ -20,11 +45,11 @@ function ProfilePage() {
     }, []);
 
     const formatDateThai = (iso) => {
-        if (!iso) return "xx/xx/xxxx";
+        if (!iso) return { dateText: "xx/xx/xxxx", fullText: "" }; // แก้ไข return ให้ตรง format object
         const d = new Date(iso);
         const day = d.getDate().toString().padStart(2, "0");
         const month = (d.getMonth() + 1).toString().padStart(2, "0");
-        const year = d.getFullYear() + 543; // ปี พ.ศ.
+        const year = d.getFullYear() + 543;
         const hh = d.getHours().toString().padStart(2, "0");
         const mm = d.getMinutes().toString().padStart(2, "0");
 
@@ -42,6 +67,7 @@ function ProfilePage() {
         ? formatDateThai(latestBooking.moveInDate).dateText
         : "xx/xx/xxxx";
 
+    // ส่วนนี้ไม่ได้ใช้ใน UI เดิมแต่คงไว้ตามโค้ดต้นฉบับ
     const bookingCreatedText = latestBooking
         ? formatDateThai(latestBooking.createdAt).fullText
         : "";
@@ -49,20 +75,23 @@ function ProfilePage() {
     return (
         <main className="profile-wrapper">
             <div className="profile-container">
-                {/* การ์ดข้อมูลผู้ใช้ */}
+                
+                {/* --- ส่วนที่แก้ไข: การ์ดข้อมูลผู้ใช้ (ใช้ state 'user' แทน dummyUser) --- */}
                 <section className="profile-card">
-                    <h2 className="profile-name">{dummyUser.fullName}</h2>
-                    <p className="profile-phone">{dummyUser.phone}</p>
-                    <p className="profile-email">{dummyUser.email}</p>
+                    <h2 className="profile-name">{user.fullName}</h2>
+                    <p className="profile-phone">{user.phone}</p>
+                    <p className="profile-email">{user.email}</p>
                 </section>
+                {/* --------------------------------------------------------------- */}
 
-                {/* ประวัติการจอง */}
+                {/* ประวัติการจอง (คงเดิมทุกอย่าง) */}
                 <section className="history-section">
                     <h2 className="history-title">ประวัติการจอง</h2>
 
                     <div className="history-card">
 
                         <div className="history-header">
+                            {/* ตรงนี้เป็น Hardcode เดิมของคุณ ถ้าอยากให้แก้บอกได้ครับ */}
                             <p>จองเมื่อ: 22/11/2568</p>
                             <a href="#" className="history-link">ขั้นตอนการทำสัญญา</a>
                         </div>
@@ -77,8 +106,9 @@ function ProfilePage() {
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td>{latestBooking.building}</td>
-                                    <td>{latestBooking.numPeople}</td>
+                                    {/* เช็คก่อนว่ามี latestBooking ไหมเพื่อกัน error */}
+                                    <td>{latestBooking ? latestBooking.building : "-"}</td>
+                                    <td>{latestBooking ? latestBooking.numPeople : "-"}</td>
                                     <td>{moveInFormatted}</td>
                                 </tr>
                             </tbody>

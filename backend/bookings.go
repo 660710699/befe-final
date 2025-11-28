@@ -2,16 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 )
 
-// -------- bookings (user) --------
-
 type createBookingRequest struct {
-	Building   string `json:"building"`
-	People     int    `json:"people"`
-	MoveInDate string `json:"moveInDate"`
+	Building    string `json:"building"`
+	People      int    `json:"people"`
+	MoveInDate  string `json:"moveInDate"`
+	Guest2Name  string `json:"guest2Name"`
+	Guest2Phone string `json:"guest2Phone"`
+	Guest2Email string `json:"guest2Email"`
 }
 
 func handleBookings(w http.ResponseWriter, r *http.Request) {
@@ -31,37 +33,58 @@ func handleBookings(w http.ResponseWriter, r *http.Request) {
 }
 
 func createBooking(w http.ResponseWriter, r *http.Request) {
-	u, ok := requireAuth(w, r)
+	u, ok := requireAuth(w, r) // <-- เราได้ข้อมูล User จากตรงนี้ (u)
 	if !ok {
 		return
 	}
 
+	// ... (ส่วน decode json เหมือนเดิม) ...
 	var req createBookingRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	if req.Building == "" || req.MoveInDate == "" || req.People <= 0 {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "missing fields"})
+
+	hasBooking, err := dbHasActiveBooking(u.ID)
+	if err != nil {
+		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "db check error"})
+		return
+	}
+	if hasBooking {
+		// ถ้ามี Booking ค้างอยู่ ให้ส่ง Error กลับไปเลย
+		respondJSON(w, http.StatusConflict, map[string]string{
+			"error": "คุณมีการจองที่รออนุมัติอยู่แล้ว ไม่สามารถจองซ้ำได้",
+		})
 		return
 	}
 
-	bookingsMu.Lock()
+	// สร้าง Object Booking
 	b := Booking{
-		ID:         nextBookingID,
 		UserID:     u.ID,
-		Name:       u.FullName,
 		Building:   req.Building,
 		People:     req.People,
 		MoveInDate: req.MoveInDate,
 		Status:     "pending",
-		Phone:      u.Phone,
-		Email:      u.Email,
 		CreatedAt:  time.Now(),
+
+		// ✅ เพิ่มตรงนี้: เอาข้อมูล User ปัจจุบัน มาใส่เป็น Guest 1
+		Guest1Name:  u.FullName,
+		Guest1Phone: u.Phone,
+		Guest1Email: u.Email,
+
+		// Guest 2 รับมาจาก Frontend
+		Guest2Name:  req.Guest2Name,
+		Guest2Phone: req.Guest2Phone,
+		Guest2Email: req.Guest2Email,
 	}
-	nextBookingID++
-	bookings = append(bookings, b)
-	bookingsMu.Unlock()
+
+	fmt.Println("👉 กำลังบันทึก Booking (Guest1 + Guest2)...")
+
+	if err := dbCreateBooking(&b); err != nil {
+		fmt.Println("❌ Error:", err)
+		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "db error"})
+		return
+	}
 
 	respondJSON(w, http.StatusCreated, b)
 }
@@ -72,14 +95,12 @@ func listMyBookings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bookingsMu.Lock()
-	defer bookingsMu.Unlock()
-
-	var my []Booking
-	for _, b := range bookings {
-		if b.UserID == u.ID {
-			my = append(my, b)
-		}
+	// เรียกฟังก์ชันจาก db.go เพื่อดึงข้อมูลจริง
+	myBookings, err := dbListBookingsByUserID(u.ID)
+	if err != nil {
+		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
 	}
-	respondJSON(w, http.StatusOK, my)
+
+	respondJSON(w, http.StatusOK, myBookings)
 }
